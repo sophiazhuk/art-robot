@@ -59,6 +59,15 @@ PRESS_MM=-5 pixi run square    # dry run, 5 mm above the paper
 PRESS_MM=0.5 pixi run square
 ```
 
+### Preview the live spiral (no ROS)
+
+Writes a real-size SVG of what the arm would draw for a pitch source. Spiral settings are at the top of `src/ur_moveit_py/ur_moveit_py/spiral.py`.
+```bash
+pixi run python test_spiral.py steps       # low/high alternating
+pixi run python test_spiral.py sweep       # 100 -> 2000 Hz glide
+pixi run python test_spiral.py clip.wav    # a song clip, 16-bit .wav
+```
+
 ### Run on the arm in the robot lab
   
 1. Log into the lab computer connected to the arm. Open three terminals. In each:
