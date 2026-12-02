@@ -52,7 +52,7 @@ TIP_MARKER_DIAMETER = 0.01 # meters
 # with the robot's own base plane); replace it with the z printed by
 # `pixi run measure_pose` once you've measured it with the sharpie touching
 # the table.
-TABLE_Z = -0.005           # meters, base_link
+TABLE_Z = -0.0048           # meters, base_link
 TABLE_THICKNESS = 0.01     # meters; only the top face matters for collision
 
 # Pen-down ready pose: elbow bent, tool pointing straight down.
