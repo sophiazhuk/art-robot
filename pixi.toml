@@ -28,6 +28,11 @@ measure_pose = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit
 # audio-controlled speed (mic is read on the machine running this)
 square-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_square_audio'", depends-on = ["build"] }
 circle-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_circle_audio'", depends-on = ["build"] }
+spiral-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_audio'", depends-on = ["build"] }
+# 6-fold mandala from song's FFT (listens 8 s)
+mandala-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_fft_mandala'", depends-on = ["build"] }
+#LED light show
+leds = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py led_strip'", depends-on = ["build"] }
 
 [dependencies]
 ros-jazzy-desktop = ">=0.11.0,<0.12"
