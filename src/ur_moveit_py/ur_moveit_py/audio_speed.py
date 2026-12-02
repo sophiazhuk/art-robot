@@ -58,6 +58,7 @@ def draw_audio(node_name: str, make_waypoints, label: str):
         speed = listen_for_speed(log)
 
         node.add_table()
+        node.add_pen()
         log.info("Moving to ready pose...")
         code = node.move_to_ready()
         if code != MoveItErrorCodes.SUCCESS:
