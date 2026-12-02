@@ -30,6 +30,9 @@ setup(
             'measure_pose = ur_moveit_py.measure_pose:main',
             'draw_square_audio = ur_moveit_py.draw_square_audio:main',
             'draw_circle_audio = ur_moveit_py.draw_circle_audio:main',
+            'draw_spiral_audio = ur_moveit_py.draw_spiral_audio:main',   
+            'draw_fft_mandala = ur_moveit_py.draw_fft_mandala:main',    
+            'led_strip = ur_moveit_py.led_strip:main',                   
         ],
     },
 )
