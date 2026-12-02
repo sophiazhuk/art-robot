@@ -51,6 +51,14 @@ On macOS, install XQuartz, skip steps 1 and the `$env:DISPLAY` line, and use the
 
 The display shows an error or warning until one of those commands is running; after that the sphere stays on the arm. Pen size is set by `PEN_LENGTH`, `PEN_RADIUS` and `PEN_CLEARANCE` in `src/ur_moveit_py/ur_moveit_py/drawing.py`.
 
+### Pen pressure
+
+Shapes lower the pen to `TABLE_Z`, draw, then lift. `PRESS_MM` sets how far below the table surface the tip is pushed (default 0). The holder is rigid, so change it in 0.5 mm steps; anything above 3 mm is refused.
+```bash
+PRESS_MM=-5 pixi run square    # dry run, 5 mm above the paper
+PRESS_MM=0.5 pixi run square
+```
+
 ### Run on the arm in the robot lab
   
 1. Log into the lab computer connected to the arm. Open three terminals. In each:

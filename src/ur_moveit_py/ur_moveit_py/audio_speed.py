@@ -12,10 +12,7 @@ Usage from a shape module (e.g. square.py):
 import numpy as np
 import sounddevice as sd
 
-import rclpy
-from moveit_msgs.msg import MoveItErrorCodes
-
-from .drawing import Drawer
+from .drawing import draw
 
 RECORD_SECONDS = 3.0
 SAMPLE_RATE = 44100
@@ -50,34 +47,5 @@ def listen_for_speed(log) -> float:
 
 
 def draw_audio(node_name: str, make_waypoints, label: str):
-    """Like drawing.draw(), but speed comes from the mic."""
-    rclpy.init()
-    node = Drawer(node_name)
-    log = node.get_logger()
-    try:
-        speed = listen_for_speed(log)
-
-        node.add_table()
-        node.add_pen()
-        log.info("Moving to ready pose...")
-        code = node.move_to_ready()
-        if code != MoveItErrorCodes.SUCCESS:
-            log.error(f"Could not reach ready pose, MoveIt error code {code}")
-            return
-        node.settle()
-
-        start = node.current_pose()
-        response = node.plan(make_waypoints(start))
-        log.info(f"Planned fraction: {response.fraction:.3f}")
-        if response.fraction < 0.999:
-            log.error(f"Could not plan the full {label}.")
-            return
-
-        code = node.execute(node.slow_down(response.solution, speed))
-        if code == MoveItErrorCodes.SUCCESS:
-            log.info(f"{label.capitalize()} complete.")
-        else:
-            log.error(f"Execution failed, MoveIt error code {code}")
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
+    """drawing.draw(), with the speed taken from the mic before the arm moves."""
+    draw(node_name, make_waypoints, label, speed=listen_for_speed)

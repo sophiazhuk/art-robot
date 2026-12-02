@@ -1,8 +1,11 @@
-"""Shared drawing code: table, ready pose, Cartesian planning, execution.
+"""Shared drawing code: table, ready pose, pen down/up, Cartesian planning, execution.
 
-Each shape module only defines its waypoints and calls `draw()`.
+Each shape module only defines its waypoints and calls `draw()`. Shapes are
+given a start pose already at paper height; `pen_path()` adds the descent
+before the shape and the lift after it.
 """
 import copy
+import os
 
 import rclpy
 from rclpy.action import ActionClient
@@ -48,12 +51,20 @@ PEN_CLEARANCE = 0.01       # meters short of the real tip
 TIP_MARKER_DIAMETER = 0.01 # meters
 
 # Table collision box: a thin slab whose top face sits at TABLE_Z, the real
-# table surface height in base_link. -0.005 is the old guess (table ~ flush
-# with the robot's own base plane); replace it with the z printed by
-# `pixi run measure_pose` once you've measured it with the sharpie touching
-# the table.
+# table surface height in base_link. Measured with `pixi run measure_pose`
+# at Meadow's freedrive pose, pen tip near (0.42, -0.30). Re-measure at the
+# drawing location (around (0.26, 0.09)) before pressing harder.
 TABLE_Z = -0.0048           # meters, base_link
 TABLE_THICKNESS = 0.01     # meters; only the top face matters for collision
+
+# Pen down / pen up. The holder is rigid, so every millimetre of PRESS is
+# force on the Sharpie tip and the arm.
+#   PRESS: how far below TABLE_Z the tip is driven while drawing.
+#          Negative = hover above the paper (dry run).
+#          Override per run without editing code: PRESS_MM=0.5 pixi run square
+HOVER = 0.02               # meters above TABLE_Z for pen-up moves
+PRESS = float(os.environ.get("PRESS_MM", "0")) / 1000.0
+PRESS_MAX = 0.003          # meters; refuse to press harder than this
 
 # Pen-down ready pose: elbow bent, tool pointing straight down.
 # tool0 ends up at about (0.30, 0.13, 0.30) m in base_link, so the pen tip
@@ -81,6 +92,54 @@ def advance_along_z(pose: Pose, length: float) -> Pose:
     out.position.y += 2.0 * length * (y * z - w * x)
     out.position.z += length * (1.0 - 2.0 * (x * x + y * y))
     return out
+
+
+def check_pen_settings():
+    """Refuse unsafe PRESS values before anything moves."""
+    if PRESS > PRESS_MAX:
+        raise ValueError(
+            f"PRESS {PRESS * 1000:.1f} mm is above PRESS_MAX {PRESS_MAX * 1000:.1f} mm "
+            "(rigid holder). Lower PRESS_MM.")
+    if PRESS >= PEN_CLEARANCE:
+        raise ValueError(
+            f"PRESS {PRESS * 1000:.1f} mm reaches the pen collision model "
+            f"(PEN_CLEARANCE {PEN_CLEARANCE * 1000:.1f} mm); MoveIt would reject every path.")
+    if -PRESS >= HOVER:
+        raise ValueError(
+            f"PRESS {PRESS * 1000:.1f} mm puts the drawing height at or above HOVER.")
+
+
+def at_height(pose: Pose, z: float) -> Pose:
+    """Copy of `pose` with its pen-tip height set to `z`."""
+    out = copy.deepcopy(pose)
+    out.position.z = z
+    return out
+
+
+def pen_path(start: Pose, make_waypoints) -> list[Pose]:
+    """Waypoints for a whole drawing, starting from the ready pose `start`:
+
+    1. down to HOVER above the paper   (above start)
+    2. pen down to TABLE_Z - PRESS     (at start)
+    3. the shape, at paper height      (make_waypoints of the lowered start)
+    4. pen up to HOVER                 (above the shape's last point)
+    5. back up to the start height     (above the shape's last point)
+    """
+    paper_z = TABLE_Z - PRESS
+    hover_z = TABLE_Z + HOVER
+    if start.position.z <= hover_z:
+        raise ValueError(
+            f"Start pen-tip z {start.position.z:.3f} is not above hover height {hover_z:.3f}.")
+
+    shape = make_waypoints(at_height(start, paper_z))
+    if not shape:
+        raise ValueError("Shape has no waypoints.")
+    last = shape[-1]
+    return (
+        [at_height(start, hover_z), at_height(start, paper_z)]
+        + shape
+        + [at_height(last, hover_z), at_height(last, start.position.z)]
+    )
 
 
 class Drawer(Node):
@@ -266,12 +325,20 @@ class Drawer(Node):
         return result_future.result().result.error_code.val
 
 
-def draw(node_name: str, make_waypoints, label: str):
-    """Add table, move to ready pose, then plan and draw make_waypoints(start)."""
+def draw(node_name: str, make_waypoints, label: str, speed=SPEED):
+    """Add table and pen, move to ready pose, then pen down, draw, pen up.
+
+    `speed` is a fraction of planned speed, or a function that takes the
+    node's logger and returns one (used by audio_speed to listen first).
+    """
+    check_pen_settings()
     rclpy.init()
     node = Drawer(node_name)
     log = node.get_logger()
     try:
+        if callable(speed):
+            speed = speed(log)
+
         node.add_table()
         node.add_pen()
 
@@ -285,13 +352,19 @@ def draw(node_name: str, make_waypoints, label: str):
         start = node.current_pose()
         log.info(f"Start: x={start.position.x:.3f} y={start.position.y:.3f} z={start.position.z:.3f}")
 
-        response = node.plan(make_waypoints(start))
+        waypoints = pen_path(start, make_waypoints)
+        log.info(
+            f"Pen down at z={TABLE_Z - PRESS:.4f} (TABLE_Z {TABLE_Z:.4f}, PRESS {PRESS * 1000:.1f} mm), "
+            f"hover z={TABLE_Z + HOVER:.4f}, lowest waypoint z={min(p.position.z for p in waypoints):.4f}")
+
+        response = node.plan(waypoints)
         log.info(f"Planned fraction: {response.fraction:.3f}")
         if response.fraction < 0.999:
             log.error(f"Could not plan the full {label}. Move the start pose or shrink it.")
             return
 
-        code = node.execute(node.slow_down(response.solution, SPEED))
+        log.info(f"Drawing {label} at speed {speed:.2f}...")
+        code = node.execute(node.slow_down(response.solution, speed))
         if code == MoveItErrorCodes.SUCCESS:
             log.info(f"{label.capitalize()} complete.")
         else:
