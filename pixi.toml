@@ -32,6 +32,11 @@ circle-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit
 spiral-live = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_live'", depends-on = ["build"] }
 # pen hovers over the spiral centre to place the paper, and checks reach
 spiral-center = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py spiral_center'", depends-on = ["build"] }
+spiral-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_audio'", depends-on = ["build"] }
+# 6-fold mandala from song's FFT (listens 8 s)
+mandala-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_fft_mandala'", depends-on = ["build"] }
+#LED light show
+leds = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py led_strip'", depends-on = ["build"] }
 
 [dependencies]
 ros-jazzy-desktop = ">=0.11.0,<0.12"

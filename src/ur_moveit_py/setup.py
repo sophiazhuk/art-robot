@@ -32,6 +32,9 @@ setup(
             'draw_circle_audio = ur_moveit_py.draw_circle_audio:main',
             'draw_spiral_live = ur_moveit_py.draw_spiral_live:main',
             'spiral_center = ur_moveit_py.draw_spiral_live:center_main',
+            'draw_spiral_audio = ur_moveit_py.draw_spiral_audio:main',   
+            'draw_fft_mandala = ur_moveit_py.draw_fft_mandala:main',    
+            'led_strip = ur_moveit_py.led_strip:main',                   
         ],
     },
 )
