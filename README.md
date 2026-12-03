@@ -68,6 +68,16 @@ pixi run python test_spiral.py sweep       # 100 -> 2000 Hz glide
 pixi run python test_spiral.py clip.wav    # a song clip, 16-bit .wav
 ```
 
+### Live spiral (sim or arm)
+
+With sim (or driver + moveit) running, in a second terminal:
+```bash
+pixi run spiral-center                      # pen hovers over the spiral centre; put the paper's centre under it
+AUDIO=mozart.wav pixi run spiral-live       # .wav path relative to the repo folder (16-bit PCM)
+AUDIO=sweep pixi run spiral-live            # no file needed
+```
+`Ctrl+C` once stops after the current segment and lifts the pen. Twice stops immediately.
+
 ### Run on the arm in the robot lab
   
 1. Log into the lab computer connected to the arm. Open three terminals. In each:

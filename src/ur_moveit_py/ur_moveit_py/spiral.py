@@ -12,7 +12,7 @@ All distances are meters, in the same frame as the center you pass in.
 import math
 
 START_RADIUS = 0.015       # skip the tiny inner turns, where wobble is unreadable
-MAX_RADIUS = 0.07          # stop here: a 14 cm circle
+MAX_RADIUS = 0.065         # stop here: a 13 cm circle (fits ~25 s clips on letter paper)
 SPACING = 0.012            # base radius gained per full turn
 AMP_LO = 0.001             # wobble depth (either side of the base spiral) at n = 0
 AMP_HI = 0.0045            # ... at n = 1

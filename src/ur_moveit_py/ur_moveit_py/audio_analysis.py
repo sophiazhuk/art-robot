@@ -1,12 +1,13 @@
 """Audio -> pitch. Pure numpy, no ROS, no audio hardware.
 
-Same band and log mapping as audio_speed.py, so the live listener, the
-spiral preview and the speed mapping all agree on what a note means.
+Shared by the spiral preview (test_spiral.py) and the live sources
+(audio_sources.py), so both agree on what a note means. audio_speed.py
+keeps its own older 100-2000 Hz band.
 """
 import numpy as np
 
-FREQ_LO = 100.0            # Hz; ignore rumble below
-FREQ_HI = 2000.0           # Hz; ignore hiss above
+FREQ_LO = 200.0            # Hz; ignore rumble below (200-1000 chosen from the Mozart clip)
+FREQ_HI = 1000.0           # Hz; ignore hiss and overtones above
 SILENCE_RMS = 0.01         # fraction of full scale; quieter than this = silence
 
 

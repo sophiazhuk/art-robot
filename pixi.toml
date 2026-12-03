@@ -28,6 +28,10 @@ measure_pose = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit
 # audio-controlled speed (mic is read on the machine running this)
 square-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_square_audio'", depends-on = ["build"] }
 circle-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_circle_audio'", depends-on = ["build"] }
+# live spiral; AUDIO=clip.wav or AUDIO=sweep (needs sim, or driver + moveit, running)
+spiral-live = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_live'", depends-on = ["build"] }
+# pen hovers over the spiral centre to place the paper, and checks reach
+spiral-center = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py spiral_center'", depends-on = ["build"] }
 
 [dependencies]
 ros-jazzy-desktop = ">=0.11.0,<0.12"

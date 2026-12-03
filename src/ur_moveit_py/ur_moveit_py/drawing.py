@@ -6,6 +6,7 @@ before the shape and the lift after it.
 """
 import copy
 import os
+import time
 
 import rclpy
 from rclpy.action import ActionClient
@@ -113,6 +114,13 @@ def at_height(pose: Pose, z: float) -> Pose:
     """Copy of `pose` with its pen-tip height set to `z`."""
     out = copy.deepcopy(pose)
     out.position.z = z
+    return out
+
+
+def pose_at(template: Pose, x: float, y: float, z: float) -> Pose:
+    """Copy of `template` (keeps its pen orientation) moved to (x, y, z)."""
+    out = copy.deepcopy(template)
+    out.position.x, out.position.y, out.position.z = x, y, z
     return out
 
 
@@ -323,6 +331,27 @@ class Drawer(Node):
         result_future = handle.get_result_async()
         rclpy.spin_until_future_complete(self, result_future)
         return result_future.result().result.error_code.val
+
+    def run_path(self, waypoints: list[Pose], speed: float, label: str) -> bool:
+        """Plan a pen-tip path from the current state and execute it. False on any failure.
+
+        Afterwards self.last_plan_s / self.last_exec_s hold how long each step took.
+        """
+        log = self.get_logger()
+        t0 = time.monotonic()
+        response = self.plan(waypoints)
+        self.last_plan_s = time.monotonic() - t0
+        self.last_exec_s = 0.0
+        if response.fraction < 0.999:
+            log.error(f"Could not plan the full {label} (planned fraction {response.fraction:.3f}).")
+            return False
+        t1 = time.monotonic()
+        code = self.execute(self.slow_down(response.solution, speed))
+        self.last_exec_s = time.monotonic() - t1
+        if code != MoveItErrorCodes.SUCCESS:
+            log.error(f"{label}: execution failed, MoveIt error code {code}")
+            return False
+        return True
 
 
 def draw(node_name: str, make_waypoints, label: str, speed=SPEED):

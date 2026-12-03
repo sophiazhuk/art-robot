@@ -5,7 +5,7 @@ prints stats, and writes a real-size SVG (print at 100% to compare with paper).
 
 Run:
     pixi run python test_spiral.py steps            # low/high alternating, with a silent gap
-    pixi run python test_spiral.py sweep            # 100 -> 2000 Hz glide
+    pixi run python test_spiral.py sweep            # glide across the frequency band
     pixi run python test_spiral.py clip.wav         # a real song clip (PCM .wav)
 Options: --seconds 30  --speed 3.5 (pen cm/s, sets time per segment)  --out file.svg
 Tuning:  --band 200 1000 (Hz range mapped to wobble 0..1)  --window 0.2 (seconds analysed per reading)
@@ -15,13 +15,13 @@ import argparse
 import math
 import os
 import sys
-import wave
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "ur_moveit_py"))
 from ur_moveit_py import spiral as sp  # noqa: E402
 from ur_moveit_py.audio_analysis import FREQ_HI, FREQ_LO, dominant_frequency, pitch_to_n  # noqa: E402
+from ur_moveit_py.audio_sources import read_wav  # noqa: E402
 
 WINDOW = 0.5               # default seconds of audio analysed per reading (same as the live plan)
 
@@ -33,25 +33,17 @@ def steps_source(t):
     return 150.0 if int(t // 3) % 2 == 0 else 1500.0
 
 
-def sweep_source(seconds):
-    return lambda t: 100.0 * (20.0 ** min(1.0, t / seconds))
+def sweep_source(seconds, lo, hi):
+    return lambda t: lo * ((hi / lo) ** min(1.0, t / seconds))
 
 
 def wav_source(path, window, lo, hi):
-    with wave.open(path, "rb") as w:
-        rate, ch, width, frames = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
-        raw = w.readframes(frames)
-    dtype = {1: np.uint8, 2: np.int16, 4: np.int32}.get(width)
-    if dtype is None:
-        sys.exit(f"{path}: {8 * width}-bit samples not supported; export as 16-bit PCM .wav")
-    data = np.frombuffer(raw, dtype=dtype).astype(np.float64)
-    if width == 1:
-        data = (data - 128.0) / 128.0
-    else:
-        data /= float(np.iinfo(dtype).max)
-    data = data.reshape(-1, ch).mean(axis=1)
+    try:
+        data, rate = read_wav(path)
+    except ValueError as e:
+        sys.exit(str(e))
     length = len(data) / rate
-    print(f"{path}: {length:.1f} s, {rate} Hz, {ch} channel(s)")
+    print(f"{path}: {length:.1f} s, {rate} Hz")
 
     def source(t):
         end = int(t * rate)
@@ -110,7 +102,7 @@ def write_svg(path, label, segments, seconds):
            'stroke-width="0.3" stroke-dasharray="2 2"/>',
            f'<text x="2" y="5" font-size="3.5" fill="#444">{label}</text>',
            f'<text x="2" y="{2 * half - 2}" font-size="3" fill="#888">dashed circle = max radius '
-           f'{sp.MAX_RADIUS * 100:.0f} cm. Print at 100% for real size.</text>']
+           f'{sp.MAX_RADIUS * 100:g} cm. Print at 100% for real size.</text>']
     prev_end = None
     for _, _, n, pts in segments:
         chain = ([prev_end] if prev_end else []) + pts
@@ -140,7 +132,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("--speed", type=float, default=3.5, help="pen speed in cm/s (time per segment)")
     ap.add_argument("--band", type=float, nargs=2, metavar=("LO", "HI"), default=[FREQ_LO, FREQ_HI],
-                    help="frequency range in Hz mapped to wobble 0..1 (default 100 2000)")
+                    help=f"frequency range in Hz mapped to wobble 0..1 (default {FREQ_LO:g} {FREQ_HI:g})")
     ap.add_argument("--window", type=float, default=WINDOW, help="seconds of audio per reading (default 0.5)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
@@ -152,7 +144,7 @@ def main():
     if args.source == "steps":
         source, label = steps_source, "steps: 150 / 1500 Hz every 3 s, silent 18-20 s"
     elif args.source == "sweep":
-        source, label = sweep_source(seconds), "sweep: 100 -> 2000 Hz"
+        source, label = sweep_source(seconds, lo, hi), f"sweep: {lo:g} -> {hi:g} Hz"
     else:
         source, length = wav_source(args.source, args.window, lo, hi)
         seconds = min(seconds, length)
@@ -170,7 +162,7 @@ def main():
     reached = spiral.base_radius(spiral.theta)
     print(f"segments:          {len(segments)} (about {sp.SEGMENT_LENGTH / (args.speed / 100):.1f} s each)")
     print(f"pen travel:        {travel * 100:.0f} cm (~{travel / (args.speed / 100):.0f} s at {args.speed} cm/s)")
-    print(f"radius reached:    {reached * 100:.1f} cm of {sp.MAX_RADIUS * 100:.0f} cm"
+    print(f"radius reached:    {reached * 100:.1f} cm of {sp.MAX_RADIUS * 100:g} cm"
           + ("  (spiral full: stopped early)" if spiral.done else ""))
     print(f"min gap, turns:    {min_gap_between_turns(points) * 1000:.1f} mm (design minimum {sp.MIN_GAP * 1000:.1f} mm)")
     print(f"waypoints/segment: {len(points) / max(1, len(segments)):.0f}")
