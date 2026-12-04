@@ -1,8 +1,12 @@
 """Live spiral: read the pitch, draw ~1 s of spiral shaped by it, repeat.
 
     pixi run spiral-center                   # pen hovers over the spiral centre: place the paper
+    pixi run mic-test                        # check the mic hears the music (no robot)
+    pixi run spiral-live                     # live from the microphone (AUDIO=mic is the default)
     AUDIO=mozart.wav pixi run spiral-live    # play a .wav silently in real time
     AUDIO=sweep pixi run spiral-live         # made-up glide, no file needed
+
+Mic options: MIC=<index or name> picks the device; MIC_SILENCE=0.005 if it reads silent.
 
 AUDIO paths are relative to the repo folder. Ctrl+C once: finish the current
 segment (<= ~1 s), lift the pen, exit. Ctrl+C twice: stop now (the pen lift
@@ -142,12 +146,14 @@ def main():
             segs.append((node.last_plan_s, node.last_exec_s, travel))
             prev = pts[-1]
             heard = "silence" if freq is None else f"{freq:5.0f} Hz"
+            heard += f"  level {source.level:.3f}"
             log.info(f"seg {len(segs):2d}  t={elapsed:5.1f} s  {heard}  "
                      f"n={'-' if n is None else f'{n:.2f}'}  {travel * 100:.1f} cm in {node.last_exec_s:.2f} s  "
                      f"(plan {node.last_plan_s * 1000:.0f} ms)")
     except KeyboardInterrupt:
         reason = "stopped immediately (Ctrl+C twice)"
     finally:
+        source.close()
         if lowered:
             try:
                 lift(node, start.position.z, log)

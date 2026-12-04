@@ -32,6 +32,8 @@ circle-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit
 spiral-live = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_live'", depends-on = ["build"] }
 # pen hovers over the spiral centre to place the paper, and checks reach
 spiral-center = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py spiral_center'", depends-on = ["build"] }
+# print live pitch readings for 10 s, no robot needed (AUDIO=mic default, or AUDIO=clip.wav)
+mic-test = { cmd = "bash -c 'source install/setup.bash && python -m ur_moveit_py.audio_sources'", depends-on = ["build"] }
 spiral-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_spiral_audio'", depends-on = ["build"] }
 # 6-fold mandala from song's FFT (listens 8 s)
 mandala-audio = { cmd = "bash -c 'source install/setup.bash && ros2 run ur_moveit_py draw_fft_mandala'", depends-on = ["build"] }

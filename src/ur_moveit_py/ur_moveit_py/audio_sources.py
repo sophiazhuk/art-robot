@@ -6,17 +6,27 @@ the sound comes from:
     src.start()                  start the clock (the loop calls this as the pen goes down)
     src.reading() -> float|None  dominant frequency of the last `window` seconds; None = silence
     src.finished() -> bool       True once the audio has run out (a mic never finishes)
+    src.level                    loudness (RMS, 0..1) of the last reading, for the logs
+    src.close()                  release the audio device
 
-Pick one with make_source("clip.wav" | "sweep" | "mic"). MicSource is M2.
+Pick one with make_source("mic" | "clip.wav" | "sweep").
+
+Check a source without the robot (prints readings for 10 s):
+    pixi run mic-test                        # microphone
+    AUDIO=mozart.wav pixi run mic-test       # or a file / sweep
 """
+import os
+import sys
+import threading
 import time
 import wave
 
 import numpy as np
 
-from .audio_analysis import FREQ_HI, FREQ_LO, dominant_frequency
+from .audio_analysis import FREQ_HI, FREQ_LO, SILENCE_RMS, dominant_frequency, pitch_to_n
 
 WINDOW = 0.5               # seconds of audio analysed per reading
+MIC_BLOCK = 1024           # samples per callback from the sound card
 
 
 def read_wav(path: str) -> tuple[np.ndarray, int]:
@@ -43,6 +53,7 @@ class WavSource:
         self.length = len(self.data) / self.rate
         self.window = window
         self.name = path
+        self.level = 0.0
         self.t0 = None
 
     def start(self):
@@ -56,11 +67,17 @@ class WavSource:
         end = int(t * self.rate)
         start = max(0, end - int(self.window * self.rate))
         if end - start < 0.05 * self.rate:
+            self.level = 0.0
             return None
-        return dominant_frequency(self.data[start:end], self.rate)
+        x = self.data[start:end]
+        self.level = float(np.sqrt(np.mean(x ** 2)))
+        return dominant_frequency(x, self.rate)
 
     def finished(self) -> bool:
         return self.elapsed() >= self.length
+
+    def close(self):
+        pass
 
 
 class SweepSource:
@@ -69,6 +86,7 @@ class SweepSource:
     def __init__(self, seconds: float = 25.0):
         self.seconds = seconds
         self.name = f"sweep {FREQ_LO:g}-{FREQ_HI:g} Hz over {seconds:g} s"
+        self.level = 0.5
         self.t0 = None
 
     def start(self):
@@ -83,14 +101,99 @@ class SweepSource:
     def finished(self) -> bool:
         return self.elapsed() >= self.seconds
 
+    def close(self):
+        pass
+
+
+class MicSource:
+    """Live microphone, kept in a rolling `window`-second buffer by a background callback.
+
+    MIC picks the device: its index or part of its name (list them with
+    `pixi run python -m sounddevice`); unset = system default. The stream opens
+    at the mic's own sample rate (many USB mics only do 48000) and starts here,
+    so a missing mic fails before the arm moves. MIC_SILENCE (RMS, default 0.01)
+    sets how quiet counts as silence: lower it if a far-away mic reads silent.
+    """
+
+    def __init__(self, window: float = WINDOW):
+        import sounddevice as sd                        # only needed for the mic
+        dev = os.environ.get("MIC", "").strip()
+        dev = int(dev) if dev.isdigit() else (dev or None)
+        self.silence = float(os.environ.get("MIC_SILENCE", SILENCE_RMS))
+        try:
+            self.rate = int(sd.query_devices(dev, "input")["default_samplerate"])
+            self.stream = sd.InputStream(device=dev, samplerate=self.rate, channels=1, dtype="float32",
+                                         blocksize=MIC_BLOCK, callback=self._callback)
+        except Exception as e:
+            raise OSError(f"No usable microphone (MIC={dev or 'default'}): {e}. "
+                          "List devices with: pixi run python -m sounddevice") from e
+        self.window = window
+        self.buf = np.zeros(int(window * self.rate))
+        self.lock = threading.Lock()
+        self.level = 0.0
+        self.name = f"microphone {dev if dev is not None else '(default)'} at {self.rate} Hz"
+        self.t0 = None
+        self.stream.start()
+
+    def _callback(self, indata, frames, time_info, status):   # runs on the audio thread
+        x = indata[:, 0].astype(np.float64)
+        with self.lock:
+            if len(x) >= len(self.buf):
+                self.buf[:] = x[-len(self.buf):]
+            else:
+                self.buf = np.roll(self.buf, -len(x))
+                self.buf[-len(x):] = x
+
+    def start(self):
+        self.t0 = time.monotonic()
+
+    def reading(self) -> float | None:
+        with self.lock:
+            x = self.buf.copy()
+        self.level = float(np.sqrt(np.mean(x ** 2)))
+        return dominant_frequency(x, self.rate, silence=self.silence)
+
+    def finished(self) -> bool:
+        return False                                    # stops on time limit, full spiral or Ctrl+C
+
+    def close(self):
+        self.stream.stop()
+        self.stream.close()
+
 
 def make_source(spec: str):
-    """'sweep', a path ending in .wav, or 'mic'."""
+    """'mic', a path ending in .wav, or 'sweep'."""
+    if spec == "mic":
+        return MicSource()
     if spec == "sweep":
         return SweepSource()
     if spec.lower().endswith(".wav"):
         return WavSource(spec)
-    if spec == "mic":
-        raise NotImplementedError(
-            "Mic source is M2 (not written yet). Use AUDIO=clip.wav or AUDIO=sweep for now.")
-    raise ValueError(f"Unknown AUDIO source {spec!r}: use a .wav path, 'sweep' or 'mic'.")
+    raise ValueError(f"Unknown AUDIO source {spec!r}: use 'mic', a .wav path or 'sweep'.")
+
+
+def main():
+    """Print a reading every 0.5 s for 10 s: check a mic (or file) before using the arm."""
+    spec = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("AUDIO", "mic")
+    seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 10.0
+    try:
+        src = make_source(spec)
+    except (OSError, ValueError) as e:
+        sys.exit(f"AUDIO={spec}: {e}")
+    print(f"Listening to {src.name} for {seconds:g} s (band {FREQ_LO:g}-{FREQ_HI:g} Hz). "
+          "Play some music near the mic.")
+    src.start()
+    t_end = time.monotonic() + seconds
+    try:
+        while time.monotonic() < t_end and not src.finished():
+            time.sleep(0.5)
+            f = src.reading()
+            n = pitch_to_n(f)
+            bar = "#" * int(round(20 * n)) if n is not None else ""
+            print(f"level {src.level:.3f}  " + ("silence" if f is None else f"{f:6.0f} Hz  n={n:.2f}  {bar}"))
+    finally:
+        src.close()
+
+
+if __name__ == "__main__":
+    main()

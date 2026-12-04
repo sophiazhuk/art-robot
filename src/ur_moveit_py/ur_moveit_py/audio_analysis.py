@@ -11,11 +11,11 @@ FREQ_HI = 1000.0           # Hz; ignore hiss and overtones above
 SILENCE_RMS = 0.01         # fraction of full scale; quieter than this = silence
 
 
-def dominant_frequency(samples: np.ndarray, rate: int,
-                       lo: float = FREQ_LO, hi: float = FREQ_HI) -> float | None:
-    """Strongest frequency in lo..hi Hz, or None if the clip is silent."""
+def dominant_frequency(samples: np.ndarray, rate: int, lo: float = FREQ_LO, hi: float = FREQ_HI,
+                       silence: float = SILENCE_RMS) -> float | None:
+    """Strongest frequency in lo..hi Hz, or None if quieter than `silence` (RMS, 0..1)."""
     samples = np.asarray(samples, dtype=np.float64)
-    if samples.size < 2 or np.sqrt(np.mean(samples ** 2)) < SILENCE_RMS:
+    if samples.size < 2 or np.sqrt(np.mean(samples ** 2)) < silence:
         return None
     mag = np.abs(np.fft.rfft(samples * np.hanning(len(samples))))
     freqs = np.fft.rfftfreq(len(samples), d=1.0 / rate)

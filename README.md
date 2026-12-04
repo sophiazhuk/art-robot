@@ -78,6 +78,18 @@ AUDIO=sweep pixi run spiral-live            # no file needed
 ```
 `Ctrl+C` once stops after the current segment and lifts the pen. Twice stops immediately.
 
+#### From the microphone
+
+Run these on the computer the mic is plugged into (the one running `spiral-live`).
+```bash
+pixi run python -m sounddevice              # list audio devices; note the mic's number or name
+MIC=2 pixi run mic-test                     # 10 s of readings: play music, check level and Hz change
+MIC=2 PRESS_MM=<value> pixi run spiral-live # draw live from the mic (AUDIO=mic is the default)
+```
+- No `MIC` = system default input.
+- If `mic-test` shows `silence` while music plays, move the mic closer to the speaker or add `MIC_SILENCE=0.005`.
+- Put the mic next to the speaker and away from the arm, so it hears the music rather than the motors.
+
 ### Run on the arm in the robot lab
   
 1. Log into the lab computer connected to the arm. Open three terminals. In each:
